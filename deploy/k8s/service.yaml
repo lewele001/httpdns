@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: httpdns
+  namespace: httpdns
+spec:
+  selector:
+    app: httpdns
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+  type: ClusterIP
+---
+# 对外暴露（生产推荐用 Ingress，这里提供 LoadBalancer 备选）
+apiVersion: v1
+kind: Service
+metadata:
+  name: httpdns-external
+  namespace: httpdns
+spec:
+  selector:
+    app: httpdns
+  ports:
+    - port: 80
+      targetPort: 8080
+  type: LoadBalancer

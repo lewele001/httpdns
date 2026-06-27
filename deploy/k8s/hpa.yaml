@@ -1,0 +1,40 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: httpdns-hpa
+  namespace: httpdns
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: httpdns
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    # CPU 超过 60% 触发扩容
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+    # 内存超过 70% 触发扩容
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30    # 持续高负载 30s 才扩
+      policies:
+        - type: Pods
+          value: 2                       # 每次最多扩 2 个 Pod
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300   # 稳定 5 分钟才缩容
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120

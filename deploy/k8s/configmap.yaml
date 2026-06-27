@@ -1,0 +1,19 @@
+# 域名配置文件，挂载到每个 Pod
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: httpdns-config
+  namespace: httpdns
+data:
+  domains.json: |
+    [
+      {
+        "name": "cdn.example.com",
+        "ttl": 60,
+        "nodes": [
+          {"ip": "1.2.3.4",   "region": "华北", "isp": "联通", "weight": 100, "latitude": 39.9042, "longitude": 116.4074, "status": 0},
+          {"ip": "5.6.7.8",   "region": "华东", "isp": "电信", "weight": 100, "latitude": 31.2304, "longitude": 121.4737, "status": 0},
+          {"ip": "9.10.11.12","region": "华南", "isp": "移动", "weight": 80,  "latitude": 23.1291, "longitude": 113.2644, "status": 0}
+        ]
+      }
+    ]

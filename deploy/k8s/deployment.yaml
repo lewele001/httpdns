@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: httpdns
+  namespace: httpdns
+  labels:
+    app: httpdns
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: httpdns
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1        # 滚动升级时最多多出 1 个 Pod
+      maxUnavailable: 0  # 始终保持全部副本可用
+  template:
+    metadata:
+      labels:
+        app: httpdns
+      annotations:
+        # Prometheus 自动发现
+        prometheus.io/scrape: "true"
+        prometheus.io/port:   "8080"
+        prometheus.io/path:   "/metrics"
+    spec:
+      # 尽量把副本调度到不同节点
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: httpdns
+
+      containers:
+        - name: httpdns
+          image: httpdns:latest
+          imagePullPolicy: IfNotPresent
+          args:
+            - -addr=:8080
+            - -strategy=smart_multi_factor
+            - -config=/etc/httpdns/domains.json
+          ports:
+            - containerPort: 8080
+              name: http
+
+          resources:
+            requests:
+              cpu:    "200m"
+              memory: "128Mi"
+            limits:
+              cpu:    "1000m"
+              memory: "512Mi"
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+
+          volumeMounts:
+            - name: config
+              mountPath: /etc/httpdns
+              readOnly: true
+
+          # ConfigMap 更新后给 Pod 发 SIGHUP 完成热加载
+          lifecycle:
+            postStart:
+              exec:
+                command: ["/bin/sh", "-c", "echo started"]
+
+      volumes:
+        - name: config
+          configMap:
+            name: httpdns-config

@@ -1,0 +1,16 @@
+server:
+  address: ":8080"
+
+scheduler:
+  strategy: "smart_multi_factor"  # round_robin, weighted_rr, least_conn, geolocation, latency, smart_multi_factor
+
+health:
+  check_interval: 10s
+  timeout: 5s
+
+logging:
+  level: "info"
+
+metrics:
+  enabled: true
+  path: "/metrics"

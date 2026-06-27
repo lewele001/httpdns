@@ -1,0 +1,115 @@
+version: "3.9"
+
+# 所有服务共用一个内网，Nginx 做流量入口
+networks:
+  httpdns_net:
+    driver: bridge
+
+volumes:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+
+# ──────────────────────────────────────────
+# 公共配置片段（YAML anchor）
+# ──────────────────────────────────────────
+x-httpdns-common: &httpdns-common
+  build:
+    context: ../..          # 项目根目录
+    dockerfile: Dockerfile
+  volumes:
+    - ../../config:/root/config:ro
+  environment:
+    GIN_MODE: release
+    GOMAXPROCS: "2"
+  depends_on:
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+  networks:
+    - httpdns_net
+  healthcheck:
+    test: ["CMD", "curl", "-sf", "http://localhost:8080/health"]
+    interval: 10s
+    timeout: 3s
+    retries: 3
+
+services:
+  # ── 流量入口 ─────────────────────────────
+  nginx:
+    image: nginx:1.25-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/httpdns.conf:ro
+    depends_on:
+      - httpdns1
+      - httpdns2
+      - httpdns3
+    restart: unless-stopped
+    networks:
+      - httpdns_net
+
+  # ── HTTPDNS 实例（3 副本） ────────────────
+  httpdns1:
+    <<: *httpdns-common
+    container_name: httpdns1
+    command: ["/root/httpdns", "-addr", ":8080", "-strategy", "smart_multi_factor"]
+
+  httpdns2:
+    <<: *httpdns-common
+    container_name: httpdns2
+    command: ["/root/httpdns", "-addr", ":8080", "-strategy", "smart_multi_factor"]
+
+  httpdns3:
+    <<: *httpdns-common
+    container_name: httpdns3
+    command: ["/root/httpdns", "-addr", ":8080", "-strategy", "smart_multi_factor"]
+
+  # ── Redis（配置同步） ─────────────────────
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    networks:
+      - httpdns_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── 监控：Prometheus ──────────────────────
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+    networks:
+      - httpdns_net
+
+  # ── 监控：Grafana ─────────────────────────
+  grafana:
+    image: grafana/grafana:10.2.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "httpdns123"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - httpdns_net
